@@ -3,6 +3,10 @@
     "tally": {
       "url": "https://api.tally.so/mcp",
       "disabled": false
+    },
+     "tally-gateway": {
+      "url": "http://localhost:3000/mcp",
+      "disabled": false
     }
   }
 }

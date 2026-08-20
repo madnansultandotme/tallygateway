@@ -23,6 +23,8 @@ export default function Home() {
   const [connectionName, setConnectionName] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editName, setEditName] = useState('');
 
   // Check for OAuth callback
   const success = searchParams.get('success');
@@ -132,6 +134,44 @@ export default function Home() {
     }
   };
 
+  const handleStartEdit = (id: string, currentName: string) => {
+    setEditingId(id);
+    setEditName(currentName);
+  };
+
+  const handleCancelEdit = () => {
+    setEditingId(null);
+    setEditName('');
+  };
+
+  const handleSaveEdit = async (id: string) => {
+    if (!editName.trim()) {
+      alert('Name cannot be empty');
+      return;
+    }
+
+    try {
+      const response = await fetch(`/api/connections/${id}/rename`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: editName.trim() }),
+      });
+
+      const data = await response.json();
+
+      if (data.success) {
+        loadConnections();
+        setEditingId(null);
+        setEditName('');
+      } else {
+        alert(data.error || 'Failed to rename connection');
+      }
+    } catch (error) {
+      console.error('Rename error:', error);
+      alert('Failed to rename connection');
+    }
+  };
+
   const getStatusBadge = (status: Connection['status']) => {
     const styles = {
       connected: 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300',
@@ -229,40 +269,79 @@ export default function Home() {
                   <div className="flex items-start justify-between">
                     <div className="flex-1">
                       <div className="flex items-center gap-3 mb-2">
-                        <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-50">
-                          {conn.name}
-                        </h3>
+                        {editingId === conn.id ? (
+                          <input
+                            type="text"
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="text-lg font-medium text-zinc-900 dark:text-zinc-50 bg-white dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 rounded px-2 py-1"
+                            autoFocus
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter') handleSaveEdit(conn.id);
+                              if (e.key === 'Escape') handleCancelEdit();
+                            }}
+                          />
+                        ) : (
+                          <h3 className="text-lg font-medium text-zinc-900 dark:text-zinc-50">
+                            {conn.name}
+                          </h3>
+                        )}
                         {getStatusBadge(conn.status)}
                       </div>
                       <p className="text-sm text-zinc-600 dark:text-zinc-400 mb-1">
                         {conn.mcpEndpoint}
                       </p>
                       <p className="text-xs text-zinc-500 dark:text-zinc-500">
-                        Created: {new Date(conn.createdAt).toLocaleString()}
+                        ID: {conn.id} • Created: {new Date(conn.createdAt).toLocaleString()}
                       </p>
                     </div>
                     <div className="flex gap-2">
-                      <a
-                        href={`/debug/tools?connection=${conn.id}`}
-                        className="px-3 py-1.5 text-sm text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
-                      >
-                        Test Tools
-                      </a>
-                      {conn.status === 'connected' && (
-                        <button
-                          onClick={() => handleDisconnect(conn.id)}
-                          className="px-3 py-1.5 text-sm text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 rounded transition-colors"
-                        >
-                          Disconnect
-                        </button>
+                      {editingId === conn.id ? (
+                        <>
+                          <button
+                            onClick={() => handleSaveEdit(conn.id)}
+                            className="px-3 py-1.5 text-sm text-green-600 dark:text-green-400 hover:bg-green-50 dark:hover:bg-green-900/20 rounded transition-colors"
+                          >
+                            Save
+                          </button>
+                          <button
+                            onClick={handleCancelEdit}
+                            className="px-3 py-1.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-colors"
+                          >
+                            Cancel
+                          </button>
+                        </>
+                      ) : (
+                        <>
+                          <button
+                            onClick={() => handleStartEdit(conn.id, conn.name)}
+                            className="px-3 py-1.5 text-sm text-zinc-600 dark:text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded transition-colors"
+                          >
+                            Rename
+                          </button>
+                          <a
+                            href={`/debug/tools?connection=${conn.id}`}
+                            className="px-3 py-1.5 text-sm text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded transition-colors"
+                          >
+                            Test Tools
+                          </a>
+                          {conn.status === 'connected' && (
+                            <button
+                              onClick={() => handleDisconnect(conn.id)}
+                              className="px-3 py-1.5 text-sm text-yellow-600 dark:text-yellow-400 hover:bg-yellow-50 dark:hover:bg-yellow-900/20 rounded transition-colors"
+                            >
+                              Disconnect
+                            </button>
+                          )}
+                          <button
+                            onClick={() => handleDelete(conn.id)}
+                            disabled={deletingId === conn.id}
+                            className="px-3 py-1.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                          >
+                            {deletingId === conn.id ? 'Deleting...' : 'Delete'}
+                          </button>
+                        </>
                       )}
-                      <button
-                        onClick={() => handleDelete(conn.id)}
-                        disabled={deletingId === conn.id}
-                        className="px-3 py-1.5 text-sm text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-                      >
-                        {deletingId === conn.id ? 'Deleting...' : 'Delete'}
-                      </button>
                     </div>
                   </div>
                 </div>
@@ -272,7 +351,18 @@ export default function Home() {
         </div>
 
         {/* Quick Links */}
-        <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="mt-8 grid grid-cols-1 md:grid-cols-4 gap-4">
+          <a
+            href="/test-mcp"
+            className="p-4 bg-white dark:bg-zinc-900 rounded-lg shadow hover:shadow-md transition-shadow"
+          >
+            <h3 className="font-semibold text-zinc-900 dark:text-zinc-50 mb-1">
+              🎯 Test MCP Gateway
+            </h3>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Test /mcp endpoint with tools
+            </p>
+          </a>
           <a
             href="/test-oauth"
             className="p-4 bg-white dark:bg-zinc-900 rounded-lg shadow hover:shadow-md transition-shadow"

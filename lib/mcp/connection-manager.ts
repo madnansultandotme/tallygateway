@@ -138,6 +138,9 @@ class ConnectionManager {
           throw new Error(`Unsupported provider: ${connection.provider}`);
       }
 
+      // Connect to the MCP server
+      await client.connect();
+
       // Store client instance
       this.clients.set(connection.id, client);
       

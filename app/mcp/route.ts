@@ -49,6 +49,10 @@ export async function POST(request: NextRequest) {
         result = await handleToolsCall(params);
         break;
       
+      case 'gateway/connections':
+        result = await handleGatewayConnections();
+        break;
+      
       case 'resources/list':
         result = { resources: [] };
         break;
@@ -235,9 +239,177 @@ async function handleToolsList() {
     inputSchema: tool.inputSchema,
   }));
 
+  // Add special gateway tools
+  tools.push({
+    name: 'gateway_list_connections',
+    description: 'List all connected Tally accounts and learn how to switch between them. This is a special gateway tool that helps you manage multiple Tally connections.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+      required: [],
+    },
+  });
+
+  tools.push({
+    name: 'gateway_switch_connection',
+    description: 'Set the default Tally account for subsequent tool calls. When you switch to a connection, all future tool calls (without _connectionName or _connectionId) will use that account.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        connectionName: {
+          type: 'string',
+          description: 'Name of the connection to set as default (e.g., "dev adnan", "tech-mom")',
+        },
+        connectionId: {
+          type: 'string',
+          description: 'ID of the connection to set as default (e.g., "conn_c9c4c24cf41a"). Use either connectionName or connectionId, not both.',
+        },
+      },
+      required: [],
+    },
+  });
+
   console.log(`[MCP Gateway] Returning ${tools.length} unique tools from ${allTools.length} total`);
 
   return { tools };
+}
+
+/**
+ * Handle gateway/connections request
+ * Lists all connected Tally accounts and provides switching instructions
+ */
+async function handleGatewayConnections() {
+  const connections = await connectionManager.getConnections();
+  
+  const connectionList = connections.map(conn => ({
+    id: conn.id,
+    name: conn.name,
+    workspace: conn.workspace,
+    status: conn.status,
+    createdAt: conn.createdAt,
+    updatedAt: conn.updatedAt,
+  }));
+
+  const responseData = {
+    connections: connectionList,
+    total: connectionList.length,
+    instructions: {
+      howToSwitch: {
+        byName: {
+          description: "Use '_connectionName' parameter in tool arguments (recommended)",
+          example: {
+            toolName: "list_forms",
+            arguments: {
+              "_connectionName": "dev adnan",
+              "limit": 10
+            }
+          }
+        },
+        byId: {
+          description: "Use '_connectionId' parameter in tool arguments",
+          example: {
+            toolName: "list_forms", 
+            arguments: {
+              "_connectionId": "conn_c9c4c24cf41a",
+              "limit": 10
+            }
+          }
+        },
+        default: {
+          description: "Omit both parameters to use the first available connection",
+          currentDefault: connectionList.length > 0 ? connectionList[0].name : null
+        }
+      },
+      notes: [
+        "The '_connectionName' and '_connectionId' parameters are automatically removed before calling the tool",
+        "Connection names are case-insensitive",
+        "If a connection doesn't exist, you'll receive an error listing available connections"
+      ]
+    }
+  };
+
+  // Format as MCP tool response
+  return {
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify(responseData, null, 2)
+      }
+    ]
+  };
+}
+
+/**
+ * Handle gateway/switch request
+ * Sets the default connection by reordering the connections array
+ */
+async function handleGatewaySwitchConnection(params: any) {
+  const { connectionName, connectionId } = params;
+
+  if (!connectionName && !connectionId) {
+    throw new Error('Either connectionName or connectionId is required');
+  }
+
+  const connections = await connectionManager.getConnections();
+  
+  // Find the target connection
+  let targetConnection;
+  
+  if (connectionName) {
+    const normalizedName = connectionName.toLowerCase().trim();
+    targetConnection = connections.find(c => 
+      c.name.toLowerCase().trim() === normalizedName
+    );
+    
+    if (!targetConnection) {
+      const availableNames = connections.map(c => c.name).join(', ');
+      throw new Error(
+        `Connection "${connectionName}" not found. Available connections: ${availableNames}`
+      );
+    }
+  } else if (connectionId) {
+    targetConnection = connections.find(c => c.id === connectionId);
+    
+    if (!targetConnection) {
+      const availableIds = connections.map(c => `${c.name} (${c.id})`).join(', ');
+      throw new Error(
+        `Connection ID "${connectionId}" not found. Available connections: ${availableIds}`
+      );
+    }
+  }
+
+  // Reorder connections: move target to front
+  const reordered = [
+    targetConnection!,
+    ...connections.filter(c => c.id !== targetConnection!.id)
+  ];
+
+  // Save the new order
+  await connectionManager.setConnections(reordered);
+
+  const responseData = {
+    success: true,
+    message: `Successfully switched to connection "${targetConnection!.name}"`,
+    currentDefault: {
+      id: targetConnection!.id,
+      name: targetConnection!.name,
+      workspace: targetConnection!.workspace,
+    },
+    allConnections: reordered.map(c => ({
+      id: c.id,
+      name: c.name,
+      isDefault: c.id === targetConnection!.id,
+    })),
+  };
+
+  return {
+    content: [
+      {
+        type: 'text',
+        text: JSON.stringify(responseData, null, 2)
+      }
+    ]
+  };
 }
 
 /**
@@ -251,6 +423,15 @@ async function handleToolsCall(params: any) {
   }
 
   console.log(`[MCP Gateway] Tool call: ${name}`, args);
+
+  // Handle special gateway tools
+  if (name === 'gateway_list_connections') {
+    return await handleGatewayConnections();
+  }
+  
+  if (name === 'gateway_switch_connection') {
+    return await handleGatewaySwitchConnection(args);
+  }
 
   // Check for connection preference in arguments
   const preferredConnectionId = args?._connectionId;

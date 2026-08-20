@@ -166,6 +166,22 @@ class ConnectionManager {
   }
 
   /**
+   * Set all connections (reorder or update the entire list)
+   */
+  async setConnections(connections: Connection[]): Promise<void> {
+    try {
+      await saveConnections(connections);
+      console.log(`[Connection Manager] Updated connections order`);
+    } catch (error) {
+      throw new GatewayError(
+        ErrorCode.INTERNAL_ERROR,
+        'Failed to update connections',
+        { error: error instanceof Error ? error.message : 'Unknown error' }
+      );
+    }
+  }
+
+  /**
    * Get MCP client instance for a connection
    */
   getClient(connectionId: string): McpClient {

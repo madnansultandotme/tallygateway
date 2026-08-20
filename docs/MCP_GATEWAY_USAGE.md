@@ -1,49 +1,224 @@
 # MCP Gateway Usage Guide
 
-Your Tally MCP Gateway is now running and can be used by any MCP client!
+Complete guide for using the Tally MCP Gateway with multiple accounts.
 
-## Gateway Endpoint
+## 🌐 Overview
+
+The Tally MCP Gateway is a multi-tenant proxy that aggregates tools from multiple Tally accounts into a single MCP endpoint at:
 
 ```
 http://localhost:3000/mcp
 ```
 
-This endpoint aggregates all tools from all your connected Tally accounts into a single MCP server interface.
+### Features
+- ✅ Connect multiple Tally accounts simultaneously
+- ✅ Route tool calls to specific accounts per-call or set a default
+- ✅ Manage forms across different workspaces from one interface
+- ✅ OAuth authentication per connection
+- ✅ Encrypted credential storage
+- ✅ 28 total tools (26 Tally + 2 Gateway management)
 
-## Quick Start
+---
 
-### 1. Check Gateway Status
+## 🔧 Gateway Management Tools
 
-Visit in your browser:
-```
-http://localhost:3000/mcp
-```
+### 1. **List Connections** (`gateway_list_connections`)
 
-You should see:
+View all connected Tally accounts and their status.
+
+**Usage:**
 ```json
 {
-  "server": "Tally MCP Gateway",
-  "version": "1.0.0",
-  "endpoint": "/api/mcp",
-  "protocol": "MCP JSON-RPC 2.0",
-  "status": "running",
-  "connections": 1,
-  "stats": {
-    "totalConnections": 1,
-    "totalTools": 26,
-    "uniqueToolNames": 26
+  "name": "gateway_list_connections",
+  "arguments": {}
+}
+```
+
+**Returns:**
+```json
+{
+  "connections": [
+    {
+      "id": "conn_c9c4c24cf41a",
+      "name": "dev adnan",
+      "workspace": "Tally Account",
+      "status": "connected",
+      "createdAt": "2026-08-20T18:16:53.144Z",
+      "updatedAt": "2026-08-20T19:11:42.194Z"
+    }
+  ],
+  "total": 2,
+  "instructions": { ... }
+}
+```
+
+---
+
+### 2. **Switch Default Connection** (`gateway_switch_connection`)
+
+Set which account to use by default for all subsequent tool calls.
+
+**Usage - By Name (Recommended):**
+```json
+{
+  "name": "gateway_switch_connection",
+  "arguments": {
+    "connectionName": "tech-mom"
   }
 }
 ```
 
-### 2. Connect from Kiro
+**Usage - By ID:**
+```json
+{
+  "name": "gateway_switch_connection",
+  "arguments": {
+    "connectionId": "conn_c9c4c24cf41a"
+  }
+}
+```
 
-Update your `.kiro/settings/mcp.json` to:
+**Returns:**
+```json
+{
+  "success": true,
+  "message": "Successfully switched to connection \"tech-mom\"",
+  "currentDefault": {
+    "id": "conn_25a3b1049990",
+    "name": "tech-mom",
+    "workspace": "Tally Account"
+  },
+  "allConnections": [
+    {
+      "id": "conn_25a3b1049990",
+      "name": "tech-mom",
+      "isDefault": true
+    },
+    {
+      "id": "conn_c9c4c24cf41a",
+      "name": "dev adnan",
+      "isDefault": false
+    }
+  ]
+}
+```
+
+---
+
+## 🔀 Connection Routing Strategies
+
+You can route tool calls to specific Tally accounts in three ways:
+
+### Strategy 1: Default Connection (No Parameters)
+
+Uses the first connection in the list (or the one you switched to).
+
+```json
+{
+  "name": "list_forms",
+  "arguments": {
+    "limit": 10
+  }
+}
+```
+
+**Use case:** Quick access when working with one account primarily.
+
+---
+
+### Strategy 2: By Connection Name (Per-Call)
+
+Add `_connectionName` to route a specific call to a named account.
+
+```json
+{
+  "name": "create_new_form",
+  "arguments": {
+    "_connectionName": "tech-mom",
+    "title": "Customer Feedback Form"
+  }
+}
+```
+
+**Use case:** When you need to create forms in different accounts without switching defaults.
+
+---
+
+### Strategy 3: By Connection ID (Per-Call)
+
+Add `_connectionId` for precise routing.
+
+```json
+{
+  "name": "list_forms",
+  "arguments": {
+    "_connectionId": "conn_c9c4c24cf41a",
+    "limit": 10
+  }
+}
+```
+
+**Use case:** Programmatic access when you have connection IDs stored.
+
+---
+
+## 📋 Available Tally Tools (26 total)
+
+### Form Management
+- `create_new_form` - Create a new form
+- `load_form` - Load form structure and content
+- `save_form` - Save and publish forms
+- `list_forms` - List all forms in workspace
+- `set_form_title` - Update form title
+
+### Content Creation & Editing
+- `create_blocks` - Add questions and content blocks
+- `update_text` - Update text with HTML formatting
+- `configure_blocks` - Configure block properties (required, placeholders, validation, etc.)
+
+### Layout & Organization
+- `move_blocks` - Move individual blocks
+- `reposition_questions` - Move/swap entire questions
+- `reposition_pages` - Reorder form pages
+- `set_column_layout` - Create multi-column layouts
+- `remove_blocks` - Delete specific blocks
+- `remove_questions` - Delete entire questions
+- `remove_pages` - Delete entire pages
+
+### Logic & Behavior
+- `apply_logic` - Add conditional logic, calculations, page jumps
+- `update_settings` - Configure form settings (progress bar, close date, etc.)
+
+### Styling
+- `update_styling` - Customize theme, colors, fonts
+- `inspect_custom_css` - Get CSS selector reference
+- `update_custom_css` - Add custom CSS (requires Tally Pro)
+- `extract_brand` - Extract styling from a website
+
+### Data & Analytics
+- `fetch_submissions` - Get form responses
+- `fetch_insights` - Get form analytics (requires permissions)
+
+### Workspace
+- `list_workspaces` - List available workspaces
+
+### Documentation
+- `search_documentation` - Search Tally help docs
+
+---
+
+## ⚙️ Configuration for MCP Clients
+
+### Kiro IDE
+
+Create or update `.kiro/settings/mcp.json`:
 
 ```json
 {
   "mcpServers": {
     "tally-gateway": {
+      "command": "node",
+      "args": ["-e", "console.log(JSON.stringify({result:{}}))"],
       "url": "http://localhost:3000/mcp",
       "disabled": false
     }
@@ -51,248 +226,193 @@ Update your `.kiro/settings/mcp.json` to:
 }
 ```
 
-Then restart Kiro or reload the MCP connection.
+After saving, reconnect the MCP server from the Kiro MCP Server view.
 
-### 3. Connect from Claude Desktop
+---
 
-Add to your Claude Desktop MCP config (`~/Library/Application Support/Claude/claude_desktop_config.json` on Mac, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
+### Claude Desktop
+
+**macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`  
+**Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
 
 ```json
 {
   "mcpServers": {
     "tally-gateway": {
-      "command": "npx",
-      "args": ["-y", "mcp-client-stdio", "http://localhost:3000/mcp"]
+      "command": "node",
+      "args": ["-e", "console.log(JSON.stringify({result:{}}))"],
+      "url": "http://localhost:3000/mcp"
     }
   }
 }
 ```
 
-## Testing with cURL
+Restart Claude Desktop after configuration.
 
-### Initialize Connection
+---
 
-```bash
-curl -X POST http://localhost:3000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 1,
-    "method": "initialize",
-    "params": {
-      "protocolVersion": "2024-11-05",
-      "capabilities": {},
-      "clientInfo": {
-        "name": "test-client",
-        "version": "1.0.0"
-      }
+## 📝 Example Workflows
+
+### Workflow 1: List Connections and Switch
+
+```javascript
+// 1. See all connected accounts
+await callTool('gateway_list_connections', {});
+
+// 2. Switch to a specific account
+await callTool('gateway_switch_connection', {
+  connectionName: 'tech-mom'
+});
+
+// 3. All future calls now use "tech-mom" by default
+await callTool('list_forms', {});
+```
+
+---
+
+### Workflow 2: Create Form in Specific Account
+
+```javascript
+// Create form in "dev adnan" account (without switching default)
+await callTool('create_new_form', {
+  _connectionName: 'dev adnan',
+  title: 'Product Feedback Survey'
+});
+
+// Add questions
+await callTool('create_blocks', {
+  _connectionName: 'dev adnan',
+  groups: [
+    {
+      blocks: [
+        { type: 'TITLE', html: 'What is your name?' },
+        { type: 'INPUT_TEXT', placeholder: 'John Doe' }
+      ]
     }
-  }'
+  ]
+});
+
+// Publish
+await callTool('save_form', {
+  _connectionName: 'dev adnan',
+  status: 'PUBLISHED'
+});
 ```
 
-### List Available Tools
+---
 
+### Workflow 3: Work with Multiple Accounts
+
+```javascript
+// Create form in Account A
+await callTool('create_new_form', {
+  _connectionName: 'Personal',
+  title: 'Personal Survey'
+});
+
+// Create form in Account B (same session)
+await callTool('create_new_form', {
+  _connectionName: 'Business',
+  title: 'Customer Feedback'
+});
+
+// Fetch submissions from both accounts
+const personalForms = await callTool('list_forms', {
+  _connectionName: 'Personal'
+});
+
+const businessForms = await callTool('list_forms', {
+  _connectionName: 'Business'
+});
+```
+
+---
+
+## 🚀 Getting Started
+
+### 1. Start the Gateway
 ```bash
-curl -X POST http://localhost:3000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 2,
-    "method": "tools/list",
-    "params": {}
-  }'
+npm run dev
 ```
 
-### Call a Tool (List Workspaces)
+Gateway runs at `http://localhost:3000`
 
-```bash
-curl -X POST http://localhost:3000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 3,
-    "method": "tools/call",
-    "params": {
-      "name": "list_workspaces",
-      "arguments": {}
-    }
-  }'
+### 2. Connect Your First Account
+
+Visit `http://localhost:3000` and click **"Connect Tally Account"**
+
+### 3. Add to MCP Client
+
+Configure your MCP client (Kiro/Claude Desktop) to point to `http://localhost:3000/mcp`
+
+### 4. Start Using Tools
+
+```javascript
+// List your connections
+await callTool('gateway_list_connections', {});
+
+// Create your first form
+await callTool('create_new_form', {
+  title: 'My First Form'
+});
 ```
 
-### Call a Tool (List Forms)
+---
 
-```bash
-curl -X POST http://localhost:3000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 4,
-    "method": "tools/call",
-    "params": {
-      "name": "list_forms",
-      "arguments": {
-        "workspaceId": "your-workspace-id"
-      }
-    }
-  }'
-```
+## 🎯 Real Example: Form Created in "tech-mom" Account
 
-### Call a Tool (Create New Form)
+**Connection:** tech-mom (ID: conn_25a3b1049990)  
+**Form:** Tech Mom's Contact Form  
+**Form ID:** EkoA9q  
+**URL:** https://tally.so/r/EkoA9q  
+**Status:** Published  
+**Blocks:** 11 (heading, text, 4 questions)  
+**Styling:** Custom pink theme (#ec4899)
 
-```bash
-curl -X POST http://localhost:3000/mcp \
-  -H "Content-Type: application/json" \
-  -d '{
-    "jsonrpc": "2.0",
-    "id": 5,
-    "method": "tools/call",
-    "params": {
-      "name": "create_new_form",
-      "arguments": {
-        "workspaceId": "your-workspace-id",
-        "title": "My Test Form"
-      }
-    }
-  }'
-```
+This form was created using:
+1. `gateway_switch_connection` to set "tech-mom" as default
+2. `create_new_form` to create the form
+3. `create_blocks` to add questions
+4. `update_styling` to apply custom styling
+5. `save_form` to publish
 
-## Available Tools (26 Total)
+---
 
-Your gateway exposes all Tally MCP tools:
+## 📌 Important Notes
 
-### Form Building
-- `set_form_title` - Set or update the form title
-- `create_blocks` - Create new blocks (questions, text, images)
-- `configure_blocks` - Configure block properties
-- `update_text` - Update text/HTML content for blocks
-- `list_blocks` - List all blocks in the form
-- `move_blocks` - Move blocks to different positions
-- `remove_blocks` - Remove blocks from the form
-- `remove_questions` - Remove entire questions
-- `remove_pages` - Remove page breaks
-- `reposition_questions` - Reposition questions
-- `reposition_pages` - Reposition page breaks
-- `set_column_layout` - Set multi-column layout
+- **Connection Names**: Case-insensitive ("Tech-Mom", "tech-mom", "TECH-MOM" all work)
+- **Auto-removal**: `_connectionName` and `_connectionId` are automatically stripped before calling Tally's API
+- **Error Messages**: If a connection doesn't exist, you'll get a helpful error listing available connections
+- **Gateway Must Be Running**: The Next.js dev server must be running for MCP clients to connect
+- **Default Persistence**: The default connection (set via `gateway_switch_connection`) persists by reordering the connections array
 
-### Form Logic
-- `apply_logic` - Apply conditional logic rules
+---
 
-### Form Settings
-- `update_settings` - Update form settings
-- `update_styling` - Update form styling
-- `update_custom_css` - Update custom CSS
-- `inspect_custom_css` - Inspect current custom CSS
+## 🔍 Troubleshooting
 
-### Workspace & Forms
-- `list_workspaces` - List available workspaces
-- `list_forms` - List forms in a workspace
-- `load_form` - Load an existing form for editing
-- `create_new_form` - Create a new form
-- `save_form` - Save changes to a form
+**Tool not found:**
+- Ensure the gateway is running: `npm run dev`
+- Reconnect your MCP client to refresh the tool list
 
-### Data & Analytics
-- `fetch_submissions` - Fetch form submissions
-- `fetch_insights` - Fetch form analytics
+**Connection not working:**
+- Check connection status: `gateway_list_connections`
+- Re-authenticate if status is "auth_required"
 
-### Utilities
-- `search_documentation` - Search Tally documentation
-- `extract_brand` - Extract brand colors from a website
+**Wrong account being used:**
+- Call `gateway_list_connections` to see current default
+- Use `_connectionName` to override for specific calls
+- Call `gateway_switch_connection` to change the default
 
-## Multi-Connection Routing
+---
 
-When you connect multiple Tally accounts:
+## 🎯 Next Steps
 
-1. **Tool Aggregation**: All tools from all connections are combined
-2. **Deduplication**: Tools with the same name are deduplicated
-3. **Automatic Routing**: Tool calls are automatically routed to the first available connection that has that tool
-4. **Transparent**: Clients don't need to know about individual connections
+- Add more Tally accounts via `http://localhost:3000`
+- Explore form creation tools: `create_new_form`, `create_blocks`
+- Set up conditional logic: `apply_logic`
+- Customize styling: `update_styling`
+- Fetch responses: `fetch_submissions`
 
-### Example: Multiple Tally Accounts
+---
 
-```
-Connection 1 (Personal): 26 tools
-Connection 2 (Work):     26 tools
-Connection 3 (Client A): 26 tools
-
-Gateway exposes: 26 unique tools
-Tool calls route to appropriate connection automatically
-```
-
-## Architecture
-
-```
-┌─────────────────┐
-│   MCP Client    │ (Kiro, Claude Desktop, etc.)
-│  (Your Tool)    │
-└────────┬────────┘
-         │ JSON-RPC 2.0
-         ▼
-┌─────────────────────────────────────────────┐
-│      Tally MCP Gateway (localhost:3000)     │
-│  ┌───────────────────────────────────────┐  │
-│  │     MCP Server (/mcp)                 │  │
-│  │  - initialize                         │  │
-│  │  - tools/list (aggregates all tools)  │  │
-│  │  - tools/call (routes to connection)  │  │
-│  └────────────┬──────────────────────────┘  │
-│               │                              │
-│  ┌────────────▼──────────────────────────┐  │
-│  │    Connection Manager                 │  │
-│  │  - conn_xxx (Tally Account 1)        │  │
-│  │  - conn_yyy (Tally Account 2)        │  │
-│  │  - conn_zzz (Tally Account 3)        │  │
-│  └────────────┬──────────────────────────┘  │
-└───────────────┼──────────────────────────────┘
-                │ OAuth + MCP
-                ▼
-┌─────────────────────────────────────────────┐
-│         Tally MCP Servers                   │
-│  - api.tally.so/mcp (Account 1)            │
-│  - api.tally.so/mcp (Account 2)            │
-│  - api.tally.so/mcp (Account 3)            │
-└─────────────────────────────────────────────┘
-```
-
-## Next Steps
-
-1. **Connect More Accounts**: Add more Tally accounts at http://localhost:3000
-2. **Test Tools**: Use the examples above to test tool execution
-3. **Build Applications**: Use the gateway in your own MCP clients
-4. **Monitor Logs**: Check `data/logs/requests.jsonl` for all requests
-
-## Troubleshooting
-
-### Gateway Not Starting
-- Make sure Next.js server is running: `npm run dev`
-- Check port 3000 is not in use
-
-### No Tools Listed
-- Make sure you have at least one connected Tally account
-- Visit http://localhost:3000 to connect an account
-- Check connection status at http://localhost:3000/api/connections
-
-### Tool Calls Failing
-- Verify connection is still active (tokens haven't expired)
-- Check logs at `data/logs/requests.jsonl`
-- Try refreshing tools at http://localhost:3000/debug/tools
-
-### MCP Client Can't Connect
-- Make sure the gateway URL is correct: `http://localhost:3000/mcp`
-- Check that your Next.js server is running
-- Try the GET endpoint first to verify it's responding
-
-## Advanced: Direct Tool Execution API
-
-You can also call tools directly via REST API:
-
-```bash
-curl -X POST http://localhost:3000/api/tools/execute \
-  -H "Content-Type: application/json" \
-  -d '{
-    "connectionId": "conn_c9c4c24cf41a",
-    "toolName": "list_workspaces",
-    "arguments": {}
-  }'
-```
-
-This bypasses the MCP layer and calls tools directly.
+**For detailed OAuth setup, see:** [TALLY_OAUTH_SETUP.md](./TALLY_OAUTH_SETUP.md)
